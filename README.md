@@ -1,8 +1,6 @@
-# 水印灵 / Watermarkili
-- 项目名称·中文：水印灵
-- 项目名称·英文：Watermarkili
-- 项目描述·中文：轻灵小巧的跨平台图片加水印工具
-- 项目描述·英文：A lightweight cross-platform image watermarking tool that runs entirely on your device.
+# 项目介绍
+- 中文：水印灵，轻灵小巧的跨平台图片加水印工具。
+- 英文：Watermarkili, a lightweight cross-platform image watermarking tool that runs entirely on your device.
 
 ## 功能特性（第一版 MVP）
 1. **选择图片**：拖拽或点击选择本地图片，支持 PNG / JPEG / WebP，按 EXIF 方向自动校正。
