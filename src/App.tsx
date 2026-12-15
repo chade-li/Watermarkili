@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AppFooter } from './components/AppFooter';
 import { AppHeader } from './components/AppHeader';
 import { ControlPanel } from './components/ControlPanel';
 import { PreviewPanel } from './components/PreviewPanel';
@@ -79,6 +80,8 @@ export default function App() {
         />
         <PreviewPanel image={image} settings={settings} on_notice={show_notice} />
       </main>
+
+      <AppFooter />
 
       {notice ? (
         <div className={`toast toast-${notice.tone}`} role="status">

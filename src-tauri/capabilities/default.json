@@ -3,5 +3,15 @@
   "identifier": "default",
   "description": "Watermarkili 主窗口的默认能力集合",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:default"]
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/chade-li/Watermarkili*" },
+        { "url": "https://watermarkili.lichade.cc*" }
+      ]
+    }
+  ]
 }

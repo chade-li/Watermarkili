@@ -2,15 +2,8 @@
 - 中文：水印灵，轻灵小巧的跨平台图片加水印工具。
 - 英文：Watermarkili, a lightweight cross-platform image watermarking tool that runs entirely on your device.
 
-## 功能特性（第一版 MVP）
-1. **选择图片**：拖拽或点击选择本地图片，支持 PNG / JPEG / WebP，按 EXIF 方向自动校正。
-2. **水印文本**：默认「测试水印文本可修改」，支持多行输入。
-3. **水印位置**：平铺模式铺满整图；单图模式支持九宫格定位（左上、上中、右上、左中、居中、右中、左下、下中、右下）。
-4. **水印颜色**：16 色快捷色板（悬停显示 `#HEX · RGB(r, g, b)`）+ 原生取色器 + RGB 值直接输入（支持 `255, 255, 255` / `rgb(255, 255, 255)` / `#FFFFFF`，非法输入实时提示）。
-5. **字号 / 透明度**：字号按图片短边比例缩放；透明度 0% 完全不透明、100% 完全看不见（数值越大越淡），并始终叠加轻微阴影保证浅色图片上可读。
-6. **倾斜度 / 密集度**：倾斜 -90° ~ 90°；密集度 1 ~ 10，仅平铺模式生效。
-7. **图片预览与下载**：预览所见即所得，点「下载水印图片」导出原分辨率的 PNG / JPEG / WebP；文件名规则为 `原文件名去除特殊字符-Watermarkili.扩展名`（如 `测试 图(1).jpg` → `测试图1-Watermarkili.jpg`）。
-8. **隐私提示**：页面顶部常驻绿色隐私横幅，明确说明「纯客户端方案」，图片不出本机。
+## 功能特性
+当前版本 **v0.1.0**，完整的功能清单与版本变更记录见 [release_note.md](./release_note.md)。
 
 ## 技术栈
 - Tauri 2.x 
@@ -36,7 +29,8 @@ Watermarkili/
 │   ├── App.tsx                   # 根组件：状态编排、拖拽拦截
 │   ├── main.tsx                  # 挂载入口
 │   ├── components/
-│   │   ├── AppHeader.tsx         # 顶部标题栏
+│   │   ├── AppFooter.tsx         # 底部版权栏（品牌名链接到官网，年份构建时注入）
+│   │   ├── AppHeader.tsx         # 顶部标题栏（版本角标、GitHub 入口）
 │   │   ├── ControlPanel.tsx      # 左侧参数面板（选图 / 内容 / 样式 / 布局）
 │   │   ├── ImageDropzone.tsx     # 图片选择与拖拽区
 │   │   ├── PositionPicker.tsx    # 九宫格位置选择器
@@ -51,23 +45,25 @@ Watermarkili/
 │   │   ├── color.test.ts
 │   │   ├── constants.ts          # 默认参数、取值范围、色板、字体栈
 │   │   ├── export_image.ts       # 导出流水线（Tauri 保存 / 浏览器下载）
+│   │   ├── external_link.ts      # 打开外链：桌面端走 opener 插件，Web 端开新标签页
 │   │   ├── image_file.ts         # 文件解码、文件体积格式化
 │   │   ├── watermark_layout.ts   # 布局与尺寸纯函数（含单元测试）
 │   │   ├── watermark_layout.test.ts
 │   │   └── watermark_renderer.ts # Canvas 水印绘制
 │   ├── styles/index.css          # 全站样式与设计变量
-│   └── types/watermark.ts        # 参数、图片、定位等类型定义
+│   ├── types/watermark.ts        # 参数、图片、定位等类型定义
+│   └── vite-env.d.ts             # 环境类型：virtual:build-info 虚拟模块的声明
 ├── src-tauri/
 │   ├── Cargo.toml
 │   ├── build.rs
-│   ├── tauri.conf.json           # 窗口、打包、CSP 配置
-│   ├── capabilities/default.json # 权限：core:default + dialog:default
+│   ├── tauri.conf.json           # 窗口、打包、CSP 配置（version 引用 ../package.json）
+│   ├── capabilities/default.json # 权限：core:default + dialog:default + opener:allow-open-url（仅放行 GitHub 仓库与官网地址）
 │   ├── icons/                    # 由 `tauri icon` 生成的全平台图标
 │   └── src/
 │       ├── main.rs               # 桌面端入口
 │       └── lib.rs                # save_image_file 命令（base64 → 文件）
 ├── tsconfig.json                 # TypeScript 配置：pnpm build 里 tsc --noEmit 的规则来源（strict / noUnusedLocals / jsx）
-└── vite.config.ts                # Vite 与 Vitest 配置：端口 1420、构建目标、测试范围
+└── vite.config.ts                # Vite 与 Vitest 配置：端口 1420、构建目标、测试范围、build-info 虚拟模块（年份 / 版本号）
 ```
 
 ## 开发&构建
@@ -181,17 +177,175 @@ pnpm tauri:dev
 - 浏览器模式下导出走浏览器「下载」；桌面端导出会弹出系统保存对话框。
 - Web 开发端口固定为 `1420`（`strictPort`），被占用时会直接启动失败，见下方常见问题。
 
-### 打包安装包
-```bash
-pnpm tauri:build
-```
-产物位置 `src-tauri/target/release/bundle/`：
+### 打包与构建场景
 
-| 平台 | 产物 | 额外要求 |
+先看总览，按需要往下翻对应小节：
+
+| 场景 | 命令 | 产物 | 需要 Rust |
+| --- | --- | --- | --- |
+| Web 静态包（浏览器版） | `pnpm build` | `dist/` | 不需要 |
+| 本地验收 Web 静态包 | `pnpm preview` | 本地 http://localhost:4173 | 不需要 |
+| Windows 桌面端 | `pnpm tauri:build` | `src-tauri/target/release/bundle/{msi,nsis}/` | 需要 |
+| macOS 桌面端 | `pnpm tauri:build` | `src-tauri/target/release/bundle/{dmg,macos}/` | 需要，且**必须在 macOS 上执行** |
+| Linux 桌面端 | `pnpm tauri:build` | `src-tauri/target/release/bundle/{deb,rpm,appimage}/` | 需要，且**必须在 Linux 上执行** |
+| 全平台一次性 | GitHub Actions 矩阵（见场景 5） | 三平台产物统一挂到 Release | 云端提供，本机不用装 |
+
+#### 场景 1：只要 Web 版静态产物
+
+```bash
+pnpm build          # tsc --noEmit 类型检查 + vite 打包
+pnpm preview        # 起 http://localhost:4173 验收
+```
+
+产物就是 `dist/` 一个目录，全部内容如下：
+
+| 文件 | 原始 | gzip |
 | --- | --- | --- |
-| Windows | `msi/*.msi`、`nsis/*-setup.exe` | 需已装 MSVC 生成工具 |
-| macOS | `dmg/*.dmg`、`macos/*.app` | 需 Xcode 命令行工具；上架公证还需 Apple 开发者账号 |
-| Linux | `deb/*.deb`、`appimage/*.AppImage`、`rpm/*.rpm` | 需第 2 步的系统库；AppImage 依赖 `linuxdeploy`（CLI 会自动下载） |
+| `dist/index.html` | 约 1 KB | 约 0.6 KB |
+| `dist/assets/index-*.js` | 约 242 KB | 约 77 KB |
+| `dist/assets/index-*.css` | 约 13 KB | 约 3.3 KB |
+
+- 全链路只要 Node + pnpm，**不需要 Rust / MSVC / WebView2**，干净的 CI 机器也能打。
+- 部署方式：把 `dist/` 里的内容原样丢给任意静态托管（Nginx、OSS/COS、Vercel、Netlify、Cloudflare Pages、GitHub Pages）即可。
+- 打包分发：`Compress-Archive -Path dist\* -DestinationPath watermarkili-web.zip`（Windows）/ `zip -r watermarkili-web.zip dist`（macOS、Linux）。
+- 浏览器版的导出走 `export_image.ts` 里的 `isTauri()` 分支，用 `<a download>` 触发下载，功能完整，只是没有系统保存对话框。
+- **不能双击 `dist/index.html` 直接打开**：Vite 输出的是 `<script type="module">`，Chromium 系浏览器对 `file://` 下的 ES module 会按 CORS 直接拦掉（origin 为 `null`），页面会白屏。必须通过 http(s) 服务访问。
+- `vite.config.ts` 里设了 `base: './'`，所以部署在子路径（如 `https://<user>.github.io/Watermarkili/`）下也能正常加载资源。
+
+#### 场景 2：Windows 桌面端（exe / msi）
+
+```bash
+pnpm tauri:build                      # 默认按 tauri.conf.json 的 targets:"all" 打全部
+pnpm tauri:build -- --bundles msi     # 只打 MSI 安装包
+pnpm tauri:build -- --bundles nsis    # 只打 NSIS 安装包（*-setup.exe）
+pnpm tauri:build -- --no-bundle       # 只出裸可执行文件，跳过打包
+pnpm tauri:build -- --debug           # 打 debug 版，编译快、体积大
+```
+
+注意 pnpm 需要 `--` 把参数透传给 tauri CLI；另外**不需要先手动跑 `pnpm build`**，`tauri.conf.json` 的 `beforeBuildCommand` 会自动执行。
+
+产物位置：
+
+| 产物 | 路径 | 说明 |
+| --- | --- | --- |
+| 裸可执行文件 | `src-tauri/target/release/watermarkili.exe` | 约 3.2 MB 绿色版，双击即用，依赖系统 WebView2 |
+| MSI 安装包 | `src-tauri/target/release/bundle/msi/Watermarkili_0.1.0_x64_zh-CN.msi` | 企业批量分发首选（语言后缀由 `bundle.windows.wix.language` 决定） |
+| NSIS 安装包 | `src-tauri/target/release/bundle/nsis/Watermarkili_0.1.0_x64-setup.exe` | 通用安装程序，支持卸载项 |
+
+#### 场景 3：macOS 桌面端（dmg / app）
+
+必须在 macOS 机器上执行（Rust + 原生打包器无法可靠跨平台交叉编译）：
+
+```bash
+pnpm tauri:build                                        # 当前机器架构
+pnpm tauri:build -- --target aarch64-apple-darwin       # 指定 Apple Silicon
+pnpm tauri:build -- --target x86_64-apple-darwin        # 指定 Intel
+```
+
+产物：`src-tauri/target/release/bundle/macos/Watermarkili.app`、`bundle/dmg/Watermarkili_0.1.0_<arch>.dmg`。
+
+- 需要 Xcode 命令行工具（`xcode-select --install`）。
+- 直接分发 `.dmg` 会触发 Gatekeeper 提示「无法验证开发者」；要消掉提示需 Apple 开发者账号做 codesign + notarize（在 `tauri.conf.json` 的 `bundle.macOS` 里配签名身份）。
+- 想出一个 dmg 同时兼容 Intel 与 Apple Silicon，需先 `rustup target add x86_64-apple-darwin aarch64-apple-darwin`，再用 `--target universal-apple-darwin`。
+
+#### 场景 4：Linux 桌面端（deb / rpm / AppImage）
+
+必须在 Linux 上执行，且系统库要装齐（见「第 2 步 · Linux」）：
+
+```bash
+pnpm tauri:build                      # 按 targets:"all" 打 deb + rpm + AppImage
+pnpm tauri:build -- --bundles deb     # 只打 deb
+pnpm tauri:build -- --bundles appimage
+```
+
+产物：`src-tauri/target/release/bundle/deb/*.deb`、`bundle/rpm/*.rpm`、`bundle/appimage/*.AppImage`。
+
+- AppImage 依赖 `linuxdeploy`，CLI 首次打包会自动下载。
+- AppImage 需要目标机器有 FUSE，否则要以 `./xxx.AppImage --appimage-extract-and-run` 方式运行。
+- 通用兼容性最好的是 deb（Debian / Ubuntu 系）与 AppImage（免安装）。
+
+#### 场景 5：全平台一次性（推荐用 CI）
+
+本机只能打当前系统的产物，要一次性出齐三平台，用 GitHub Actions 的矩阵构建。仓库里放 `.github/workflows/release.yml`：
+
+```yaml
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin
+          - platform: macos-latest
+            args: --target x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            args: ''
+          - platform: windows-latest
+            args: ''
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - name: 安装 Linux 系统依赖
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Watermarkili v__VERSION__'
+          releaseDraft: true
+          args: ${{ matrix.args }}
+```
+
+发布流程：改 `package.json` 的版本号 → `git tag v0.1.0` → `git push origin v0.1.0`，四个 job 会分别产出 msi/nsis、dmg、deb/AppImage 并挂到草稿 Release 上，本机一个 Rust 都不用装。
+
+#### 版本号怎么改（单一真源）
+
+版本号只在 `package.json` 的 `version` 字段维护一份，其余位置全部自动派生：
+
+| 位置 | 取值方式 | 影响范围 |
+| --- | --- | --- |
+| `package.json` → `version` | 手改，**唯一真源** | — |
+| `src-tauri/tauri.conf.json` → `version` | 固定写 `"../package.json"`，由 Tauri 读取该文件的 `version` | 安装包文件名、MSI/NSIS 版本信息、macOS `CFBundleShortVersionString`、deb 的 `Version` 字段、CI 里 `tauri-action` 的 `__VERSION__` |
+| 界面右上角 `vX.Y.Z` 角标 | `vite.config.ts` 的 `virtual:build-info` 在开发服务器启动 / 构建时读取 `package.json` 注入 | Web 版与桌面端的界面显示 |
+| `src-tauri/Cargo.toml` → `version` | 独立维护，**不参与**打包版本（`tauri.conf.json` 有值时优先用后者） | 仅 Rust crate 自身元数据 |
+
+所以发版只改一处：`package.json` 的 `version`，然后重新打包 / 打 tag。
+
+几个容易踩的点：
+
+- **改完版本号要重启 `pnpm dev`**：虚拟模块的结果会被 Vite 的模块图缓存，热更新不会让它失效；正式构建每次都会重新求值，不受影响。
+- **底部版权的年份**（`Copyright © 2026`）同样来自 `virtual:build-info`，取 `new Date().getFullYear()`，跨年重新打包自动更新，无需手改。
+- **为什么用虚拟模块而不是 Vite 的 `define`**：`define` 在开发模式下对客户端代码不生效（Vite 内部的 `vite:define` 插件遇到 `consumer === 'client' && !isBuild` 会直接 return），只在构建时替换；用 `define` 会导致 `pnpm dev` 里变量未定义而白屏。
+- **`Cargo.toml` 的版本不需要和 `package.json` 一致**：它只在 `tauri.conf.json` 没写 `version` 时才兜底；两边不一致不会报错，但建议顺手同步以免误会。
+
+#### 打包注意事项
+
+- **首次打包会联网下载打包器**：Windows 的 WiX（MSI）与 NSIS 各约 2 MB 级。若卡在 `Downloading ...` 后报 `failed to bundle project: timeout: global`，是本机下载超时，不是代码问题。三种处理方式：①先只打 `--bundles msi`；②挂代理（`$env:HTTPS_PROXY="http://127.0.0.1:7890"`）后重试；③改用 CI 打包。
+- **`tauri build` 会告警 identifier 以 `.app` 结尾**：`com.watermarkili.app` 与 macOS 的 `.app` 包后缀冲突，正式发版前建议改成 `com.chade.watermarkili`（`tauri.conf.json` 的 `identifier`）。
+- **产物不入库**：`dist/`、`src-tauri/target/` 都已在 `.gitignore` 中，几百 MB 的中间产物不会被误提交。
+- **中文安装界面已开启**：`tauri.conf.json` 里已配置 `bundle.windows.wix.language: "zh-CN"`，MSI 产物文件名因此带 `_zh-CN` 后缀。该字段必须放在 `bundle.windows.wix` 下——Tauri 2 的 `bundle` 层没有 `language` 字段（那是 v1 的写法），写到 `bundle` 下会让任何 tauri 命令在解析配置阶段直接报 `Additional properties are not allowed`。
 
 ### 常用命令
 | 命令 | 作用 | 什么时候用 |
@@ -201,8 +355,9 @@ pnpm tauri:build
 | `pnpm tauri:dev` | 启动桌面端开发模式（自动拉起前端服务） | 验证系统保存对话框、窗口尺寸等桌面端行为 |
 | `pnpm test` | 运行单元测试（Vitest，跑一次就退出） | 改完 `watermark_layout.ts` 之类纯函数后 |
 | `pnpm test:watch` | 监听模式运行单元测试 | 写算法时边改边看结果 |
-| `pnpm build` | 类型检查（`tsc --noEmit`）+ 构建到 `dist/` | 提交代码前必跑，能发现 `pnpm dev` 漏掉的类型错误 |
-| `pnpm tauri:build` | 打包桌面端安装包（内部会先执行 `pnpm build`） | 出可分发安装包时 |
+| `pnpm build` | 类型检查（`tsc --noEmit`）+ 构建 Web 静态包到 `dist/` | 提交代码前必跑，能发现 `pnpm dev` 漏掉的类型错误；也是出 Web 版产物的唯一命令 |
+| `pnpm preview` | 用本地静态服务器预览 `dist/`（http://localhost:4173） | 验收正式构建出来的 Web 包，不要直接双击 `index.html` |
+| `pnpm tauri:build` | 打包桌面端产物（内部会先执行 `pnpm build`） | 出可分发安装包时，各平台差异见「打包与构建场景」 |
 | `pnpm tauri <子命令>` | Tauri CLI 原始入口 | 例如 `pnpm tauri info`、`pnpm tauri icon app-icon.png` |
 | `pnpm approve-builds` | 重新审批依赖的构建脚本 | 新装依赖提示 `Ignored build scripts` 时 |
 
@@ -221,6 +376,9 @@ pnpm tauri:build
 | 启动失败提示端口被占用 | 1420 端口被占（通常是上次没退干净的 `pnpm dev`）。Windows 用 `netstat -ano \| findstr :1420` 查 PID；macOS / Linux 用 `lsof -i:1420` |
 | 首次 `pnpm tauri:dev` 停在 `Compiling ...` 很久 | 正常现象：Rust 依赖首次需要完整编译，之后走增量缓存会快很多 |
 | `pnpm dev` 能跑但 `pnpm build` 报类型错误 | 开发服务器不做类型检查，以 `pnpm build` 的结果为准 |
+| `pnpm tauri:build` 报 `failed to bundle project: timeout: global` | 首次打包需联网下载 WiX / NSIS 打包器，本机下载超时（不是代码问题）。处理方式见「打包与构建场景 · 打包注意事项」 |
+| 双击 `dist/index.html` 打开是白屏 | Vite 产物是 ES module，`file://` 下会被 CORS 拦掉。用 `pnpm preview` 或任意静态服务器访问 |
+| `bundle/macos`、`bundle/deb` 目录不存在 | 桌面端产物只能打当前系统的，Windows 上出不了 dmg / deb。见「打包与构建场景 · 场景 5」用 CI 出全平台 |
 | 依赖下载慢 | 前端：`pnpm config set registry https://registry.npmmirror.com`（无需改用 cnpm，换源即可）；Rust：配 crates 镜像 https://rsproxy.cn/ |
 | 想换应用图标 | 替换根目录 `app-icon.png`（1024×1024，带透明通道）后执行 `pnpm tauri icon app-icon.png` |
 
