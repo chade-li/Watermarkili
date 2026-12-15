@@ -20,6 +20,8 @@
 ## 目录结构
 ```
 Watermarkili/
+├── .github/
+│   └── workflows/release.yml     # CI：Windows / macOS / Linux 三平台矩阵打包
 ├── app-icon.png                  # 应用图标源图（1024x1024），用于重新生成图标
 ├── package.json                  # 脚本、依赖、packageManager（锁定 pnpm 版本）
 ├── pnpm-lock.yaml                # pnpm 锁文件（已取代 package-lock.json，请勿混用 npm）
@@ -266,59 +268,27 @@ pnpm tauri:build -- --bundles appimage
 
 #### 场景 5：全平台一次性（推荐用 CI）
 
-本机只能打当前系统的产物，要一次性出齐三平台，用 GitHub Actions 的矩阵构建。仓库里放 `.github/workflows/release.yml`：
+本机只能打当前系统的产物，要一次性出齐三平台，用 GitHub Actions 的矩阵构建。仓库里已放好 [`.github/workflows/release.yml`](./.github/workflows/release.yml)，三个 job 各管一个平台：
 
-```yaml
-name: release
-on:
-  push:
-    tags: ['v*']
-  workflow_dispatch:
+| job | Runner | 产物 |
+| --- | --- | --- |
+| `build (macos-universal)` | `macos-latest` | 一份通用 dmg，Intel 与 Apple Silicon 都能装（`--target universal-apple-darwin`） |
+| `build (linux-x64)` | `ubuntu-22.04` | deb、rpm、AppImage（用 22.04 而非 latest，是为了 glibc 兼容面更广） |
+| `build (windows-x64)` | `windows-latest` | msi、nsis |
 
-jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            args: --target aarch64-apple-darwin
-          - platform: macos-latest
-            args: --target x86_64-apple-darwin
-          - platform: ubuntu-22.04
-            args: ''
-          - platform: windows-latest
-            args: ''
-    runs-on: ${{ matrix.platform }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: './src-tauri -> target'
-      - name: 安装 Linux 系统依赖
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: v__VERSION__
-          releaseName: 'Watermarkili v__VERSION__'
-          releaseDraft: true
-          args: ${{ matrix.args }}
-```
+两条触发方式：
 
-发布流程：改 `package.json` 的版本号 → `git tag v0.1.0` → `git push origin v0.1.0`，四个 job 会分别产出 msi/nsis、dmg、deb/AppImage 并挂到草稿 Release 上，本机一个 Rust 都不用装。
+- **发版**：打 tag 推上去，三个 job 产出安装包并挂到**草稿** Release，确认无误后在 GitHub 上手动点发布。
+- **只验证能不能编过**：在 Actions 页面点 `Run workflow`（`workflow_dispatch`）。这条路**不创建 Release**，安装包只作为 Artifact 保留，适合版本号还没定下来时试跑。
+
+几个注意点：
+
+- **tag 必须和 `package.json` 的版本号一致**：workflow 用的是 `tagName: v__VERSION__` 占位，`__VERSION__` 由 `package.json` 的 `version` 替换；打 `v0.2.0` 而版本号还停在 `0.1.0` 会直接失败。
+- **CI 里显式跑了 `pnpm install --frozen-lockfile`**：`tauri-action` 只负责编译与打包，不会替你装前端依赖；少了这步，`beforeBuildCommand` 里的 `pnpm build` 会因找不到 `node_modules` 而失败。
+- **`pnpm/action-setup@v4` 没有写死版本**：它读 `package.json` 的 `packageManager` 字段（当前 `pnpm@12.29.0`），保证本地与 CI 用的是同一个 pnpm，避免锁文件行为差异。
+- **Linux 额外装了 `rpm`**：`bundle.targets: "all"` 在 Linux 上包含 rpm，缺 `rpmbuild` 会让打包阶段直接失败。
+
+发布流程：改 `package.json` 的版本号 → 在 `release_note.md` 顶部补一节对应记录 → 提交 → `git tag v0.1.0` → `git push origin v0.1.0`，本机一个 Rust 都不用装。
 
 #### 版本号怎么改（单一真源）
 
@@ -343,9 +313,9 @@ jobs:
 #### 打包注意事项
 
 - **首次打包会联网下载打包器**：Windows 的 WiX（MSI）与 NSIS 各约 2 MB 级。若卡在 `Downloading ...` 后报 `failed to bundle project: timeout: global`，是本机下载超时，不是代码问题。三种处理方式：①先只打 `--bundles msi`；②挂代理（`$env:HTTPS_PROXY="http://127.0.0.1:7890"`）后重试；③改用 CI 打包。
-- **`tauri build` 会告警 identifier 以 `.app` 结尾**：`com.watermarkili.app` 与 macOS 的 `.app` 包后缀冲突，正式发版前建议改成 `com.chade.watermarkili`（`tauri.conf.json` 的 `identifier`）。
+- **identifier 是 `com.chade.watermarkili`，别写成 `.app` 结尾**：macOS 的 App 包后缀就是 `.app`，identifier 以 `.app` 结尾会让 `tauri build` 告警，也可能与系统识别逻辑打架。发版后这个值会绑定到 macOS 的签名与配置目录，**发布后再改会导致用户的设置与 WebView 数据「丢失」**（实际是换了个目录），所以必须在第一次发版前定下来。
 - **产物不入库**：`dist/`、`src-tauri/target/` 都已在 `.gitignore` 中，几百 MB 的中间产物不会被误提交。
-- **中文安装界面已开启**：`tauri.conf.json` 里已配置 `bundle.windows.wix.language: "zh-CN"`，MSI 产物文件名因此带 `_zh-CN` 后缀。该字段必须放在 `bundle.windows.wix` 下——Tauri 2 的 `bundle` 层没有 `language` 字段（那是 v1 的写法），写到 `bundle` 下会让任何 tauri 命令在解析配置阶段直接报 `Additional properties are not allowed`。
+- **中英文安装界面都已开启，但两者字段不同名**：MSI 走 `bundle.windows.wix.language: "zh-CN"`（产物文件名因此带 `_zh-CN` 后缀）；NSIS 走 `bundle.windows.nsis.languages: ["SimpChinese"]`。注意 **NSIS 的语言名是 `SimpChinese` 而不是 `zh-CN`**，写错不会报错，只会静默回退成英文界面。另外 `wix` 的字段是单数 `language`，`nsis` 的是复数 `languages`，很容易抄错。这两个字段都必须放在 `bundle.windows` 下——Tauri 2 的 `bundle` 层没有 `language` 字段（那是 v1 的写法），写到 `bundle` 下会让任何 tauri 命令在解析配置阶段直接报 `Additional properties are not allowed`。
 
 ### 常用命令
 | 命令 | 作用 | 什么时候用 |
