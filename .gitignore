@@ -1,0 +1,36 @@
+# ---------- 依赖 ----------
+node_modules/
+.pnpm-store/
+
+# ---------- 构建产物 ----------
+dist/
+dist-ssr/
+src-tauri/target/
+
+# Tauri 根据配置自动生成的 schema，每次构建都会重建
+src-tauri/gen/schemas/
+
+# ---------- 缓存 ----------
+.vite/
+node_modules/.vite/
+*.tsbuildinfo
+
+# ---------- 本地环境变量：可能含密钥，禁止提交 ----------
+.env
+.env.*
+!.env.example
+*.local
+
+# ---------- 编辑器 / IDE ----------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# ---------- 系统 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- 日志 ----------
+*.log
+pnpm-debug.log*
