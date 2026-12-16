@@ -78,7 +78,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: 'Watermarkili v__VERSION__'
-          releaseBody: '变更记录见仓库根目录的 release_note.md。'
+          releaseBody: '变更记录见仓库根目录的 release_ops.md。'
           releaseDraft: true
           args: ${{ matrix.args }}
 
